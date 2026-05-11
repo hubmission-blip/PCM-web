@@ -52,8 +52,8 @@ pcm/
 
 ### 1) GitHub에서 클론 후 의존성 설치
 ```bash
-git clone https://github.com/<감독님계정>/pcm.git
-cd pcm
+git clone https://github.com/hubmission-blip/PCM-web.git
+cd PCM-web
 npm install
 ```
 
