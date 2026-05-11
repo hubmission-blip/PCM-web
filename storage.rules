@@ -1,0 +1,24 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // 원본 보관: /originals/{year}/{uid}/{filename}
+    match /originals/{year}/{uid}/{file=**} {
+      allow read: if request.auth != null
+                    && (request.auth.uid == uid
+                        || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow write: if request.auth != null
+                    && request.auth.uid == uid
+                    && request.resource.size < 30 * 1024 * 1024  // 30MB 제한
+                    && request.resource.contentType.matches('image/.*');
+    }
+
+    // 프로필 이미지
+    match /avatars/{uid}/{file=**} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

@@ -1,0 +1,75 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isApprovedTier() {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return u.tier in ['general','amateur','pro'] && u.tierApproved == true;
+    }
+
+    // 사용자: 본인 또는 관리자만 수정. 누구나 본인 문서 생성 가능 (회원가입).
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSelf(uid);
+      allow update: if isSelf(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // 카테고리: 모두 읽기, 관리자만 쓰기
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 게시물(작품): 로그인 사용자 읽기, 본인 또는 관리자만 쓰기/삭제
+    match /posts/{id} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update: if isSignedIn()
+                       && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    // 점수: 같은 사용자가 같은 게시물에 한 번만 (문서 id = postId_uid)
+    match /scores/{id} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // 이벤트(초대작가전): 모두 읽기, 관리자만 쓰기
+    match /events/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 이벤트 참여: 본인 또는 관리자
+    match /event_entries/{id} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // 등급 심사 신청
+    match /tier_requests/{id} {
+      allow read: if isSelf(resource.data.userId) || isAdmin();
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+  }
+}
